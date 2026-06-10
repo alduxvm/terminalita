@@ -1,45 +1,37 @@
 ![Altax](https://altax.net/images/altax.png "Altax")
 
-# Terminalita — A kid-safe fake hacker terminal for macOS that teaches words in Spanish & English
+# Terminalita — a fake hacker terminal for kids that teaches words
 
 [![CI](https://github.com/alduxvm/terminalita/actions/workflows/ci.yml/badge.svg)](https://github.com/alduxvm/terminalita/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/alduxvm/terminalita)](https://github.com/alduxvm/terminalita/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-macOS%2012%2B-blue)](#build--run)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-Inspired by HackerTyper. Your kid mashes the keyboard and dramatic-looking
-code pours onto a full-screen terminal — and every **ACCESS GRANTED**
-"decrypts a file": a big picture appears with its name shown and spoken in
-the languages you choose (Spanish, English and French by default; German,
-Italian and Portuguese also available, up to 5 at once). A typing toy that
-doubles as multilingual word practice.
+Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours onto a full-screen terminal. Every **ACCESS GRANTED** "decrypts a file" — a big picture appears and its name is shown and spoken in the languages you choose (Spanish, English and French by default; German, Italian and Portuguese too, up to 5 at once).
 
-**[⬇ Download the latest Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — open it, drag Terminalita to Applications, then right-click → Open the first time (the app is not notarized).
+**[⬇ Download Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — drag to Applications. The app is open source but not notarized by Apple, so the first launch shows *"Apple could not verify…"*: click **Done** (not Move to Trash), then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. One time only. (Terminal alternative: `xattr -dr com.apple.quarantine /Applications/Terminalita.app`.)
 
 ![Terminalita showing ACCESS GRANTED and a decrypted lion word card](docs/access-granted.png)
 
 ## Safe for kids
 
-Everything is fake and the app is deliberately boring under the hood:
-
 - **No network access** — nothing is sent or received, ever.
-- **No file access** — it reads and writes nothing on disk. The single
-  exception: your language selection is stored via the standard macOS
-  user-defaults system (one preference key, nothing else).
-- **No shell, no real commands** — the "code" is a hardcoded string
-  revealed a few characters per keypress; keys are never interpreted.
-- **No system modification, no private APIs** — full-screen lockdown uses
-  only Apple's public `NSApplication` kiosk presentation options, and the
-  spoken words use the built-in offline `AVSpeechSynthesizer`.
-- **Hard to escape by accident** — Dock and menu bar are hidden; ⌘-Tab,
-  ⌘-Q, ⌘-H, the Apple menu, and the Force Quit dialog are disabled while
-  the app is frontmost; every ⌘-shortcut is swallowed and treated as
-  ordinary typing; the mouse cursor is hidden and clicks do nothing;
-  extra displays are covered with a black standby screen. All of it is
-  restored the instant the app quits.
-- **Verifiable builds** — every released DMG is compiled from this public
-  source by GitHub Actions ([build logs](https://github.com/alduxvm/terminalita/actions/workflows/release.yml)),
-  so the download always matches the code you can read here.
+- **No file access** — the only thing stored is the language preference (one standard user-defaults key).
+- **No shell, no real commands** — the "code" is a hardcoded string; keys are never interpreted.
+- **No system modification, no private APIs** — only Apple's public kiosk presentation options and the offline `AVSpeechSynthesizer`.
+- **Hard to escape by accident** — Dock, menu bar, ⌘-Tab, ⌘-Q, ⌘-H and Force Quit are all disabled or swallowed while the app runs, and restored the instant it quits.
+- **Verifiable builds** — every DMG is compiled from this source by GitHub Actions ([build logs](https://github.com/alduxvm/terminalita/actions/workflows/release.yml)).
+
+## For parents
+
+| What | Keys |
+|---|---|
+| **Exit the app** | `Esc` then `:` then `q`  (colon = Shift + `;`) |
+| **Language preferences** | `⌘` `,` — then ↑/↓ move, space toggle, Esc close |
+
+Any wrong key resets the exit sequence, so random mashing won't quit. In preferences, pick 1–5 languages — the word cards show and speak each one, and your choice is remembered.
+
+![Terminalita language preferences overlay](docs/preferences.png)
 
 ## Build & run
 
@@ -50,74 +42,41 @@ Requires the Xcode Command Line Tools (`xcode-select --install`).
 open Terminalita.app
 ```
 
-Or without the bundle: `swift run -c release`. To package a
-drag-and-drop disk image: `./make-dmg.sh`.
+Or run directly with `swift run -c release`, or package a disk image with `./make-dmg.sh`.
 
-## Choosing languages (parents only)
+<details>
+<summary><b>Sleep & the power button</b></summary>
 
-Press **⌘ ,** to open the language preferences — a keyboard-driven
-overlay, so the kiosk never breaks:
+The hardware power button is handled by macOS below the app layer; Terminalita can't intercept it and won't bypass system security to try. Instead it recovers: idle sleep is disabled during play, the app keeps running through sleep or the lock screen, and on wake/unlock it puts itself back in full-screen front and center. A pressed power button just means typing your password — the login screen itself keeps the Mac safe.
 
-![Terminalita language preferences overlay](docs/preferences.png)
+Emergency exits if you forget the sequence: long-press the power button, or run `pkill Terminalita` from another device or user session.
 
-Use **↑/↓** to move, **space** to toggle, **Esc** to close. Pick 1 to 5
-of: Español, English, Français, Deutsch, Italiano, Português. The word
-cards show and speak every selected language, in that order. The default
-is Spanish + English + French, and your choice is remembered between
-launches.
+</details>
 
-## How to exit (parents only)
+<details>
+<summary><b>Customizing</b></summary>
 
-Type, in order:
+| What | Where |
+|---|---|
+| Vocabulary (emoji + name per language) | `Sources/Terminalita/WordBank.swift` |
+| Languages & speech voices | `Sources/Terminalita/Languages.swift` |
+| The fake code that gets "typed" | `Sources/Terminalita/FakeCode.swift` |
+| Status messages, banners, event frequency | `TerminalView.swift` — `bigStatusLine()`, `traceWarning()`, `keysUntilBigEvent` |
+| Fonts, colors, CRT scanlines | top of `TerminalView.swift` |
+| Sounds (Glass, Pop, Basso) | `NSSound` lines in `TerminalView.swift` |
+| App icon / README screenshots | `Scripts/make-icon.swift` / `Scripts/make-screenshot.sh` |
 
-**Esc** then **`:`** then **`q`**   (the colon is Shift + `;`)
+Rebuild with `./build-app.sh` after any change.
 
-Escape alone does nothing, and any other key in between resets the
-sequence — random mashing won't trigger it.
+</details>
 
-## About sleep and the power button
+<details>
+<summary><b>Releases</b></summary>
 
-The hardware power button is handled by macOS below the app layer; an
-app can't intercept it (and Terminalita won't bypass system security to
-try). Instead it recovers gracefully: idle sleep is disabled during
-play, the app keeps running through sleep or the lock screen, and the
-moment the Mac wakes or the session unlocks it puts itself back in
-full-screen front and center. If a little finger presses the power
-button, you just type your password and the show resumes — the login
-screen itself is password-protected territory, so nothing on the Mac is
-reachable.
+Pushing a version tag (`git tag v1.2 && git push origin v1.2`) triggers a GitHub Actions workflow that builds `Terminalita.dmg` and attaches it to a GitHub Release. The app is ad-hoc signed (not notarized), so downloads need the one-time **Open Anyway** approval described above — Apple notarization (a paid developer account) would remove that step.
 
-**Emergency exits** if you forget the sequence: long-press the power
-button, or from another device/user session run `pkill Terminalita`.
+</details>
 
-## Customizing
+---
 
-- **The vocabulary** — add words in `Sources/Terminalita/WordBank.swift`
-  (emoji + a name per language; the emoji is the picture, so no image
-  assets are needed). Languages and their speech voices are defined in
-  `Sources/Terminalita/Languages.swift` — adding a seventh language is a
-  one-line entry there plus translations in the word bank.
-- **The fake code** — edit the big string in
-  `Sources/Terminalita/FakeCode.swift`. Paste in anything; it loops.
-- **Status messages & rewards** — the pools in `bigStatusLine()`,
-  `traceWarning()`, and the ACCESS GRANTED/DENIED banners live in
-  `Sources/Terminalita/TerminalView.swift`; `keysUntilBigEvent` controls
-  how often big events fire.
-- **Look & feel** — fonts, colors, and the CRT scanlines are at the top
-  of `TerminalView.swift`. The app icon is drawn by
-  `Scripts/make-icon.swift` (`./Scripts/generate-icon.sh` regenerates
-  `Resources/AppIcon.icns`); the README screenshot comes from
-  `./Scripts/make-screenshot.sh`.
-- **Sounds** — built-in system sounds Glass, Pop, and Basso; swap or
-  delete the `NSSound` lines in `TerminalView.swift` for silence.
-
-## Releases
-
-Tagging a version (`git tag v1.0 && git push origin v1.0`) triggers a
-GitHub Actions workflow that builds `Terminalita.dmg` and attaches it to
-a GitHub Release. Note the app is ad-hoc signed, so on first launch
-other Macs need right-click → Open.
-
-## License
-
-[MIT](LICENSE)
+MIT — see [LICENSE](LICENSE)
