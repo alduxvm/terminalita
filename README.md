@@ -2,6 +2,11 @@
 
 # Terminalita — A kid-safe fake hacker terminal for macOS that teaches words in Spanish & English
 
+[![CI](https://github.com/alduxvm/terminalita/actions/workflows/ci.yml/badge.svg)](https://github.com/alduxvm/terminalita/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/alduxvm/terminalita)](https://github.com/alduxvm/terminalita/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-macOS%2012%2B-blue)](#build--run)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Inspired by HackerTyper. Your kid mashes the keyboard and dramatic-looking
 code pours onto a full-screen terminal — and every **ACCESS GRANTED**
 "decrypts a file": a big picture appears with its name in Spanish and
@@ -28,6 +33,9 @@ Everything is fake and the app is deliberately boring under the hood:
   ordinary typing; the mouse cursor is hidden and clicks do nothing;
   extra displays are covered with a black standby screen. All of it is
   restored the instant the app quits.
+- **Verifiable builds** — every released DMG is compiled from this public
+  source by GitHub Actions ([build logs](https://github.com/alduxvm/terminalita/actions/workflows/release.yml)),
+  so the download always matches the code you can read here.
 
 ## Build & run
 
