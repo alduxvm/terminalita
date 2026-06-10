@@ -7,6 +7,8 @@ code pours onto a full-screen terminal — and every **ACCESS GRANTED**
 "decrypts a file": a big picture appears with its name in Spanish and
 English, spoken aloud. A typing toy that doubles as bilingual word practice.
 
+**[⬇ Download the latest Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — open it, drag Terminalita to Applications, then right-click → Open the first time (the app is not notarized).
+
 ![Terminalita showing ACCESS GRANTED and a decrypted lion word card](docs/access-granted.png)
 
 ## Safe for kids
