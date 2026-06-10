@@ -55,6 +55,11 @@ final class TerminalView: NSView {
     private var wordClearWork: DispatchWorkItem?
     private let speech = AVSpeechSynthesizer()
 
+    /// ⌘, preferences overlay (language selection for the word cards).
+    private var prefsOpen = false
+    private var prefsCursor = 0
+    private var prefsNotice: String?
+
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
 
@@ -118,6 +123,20 @@ final class TerminalView: NSView {
     override func rightMouseDown(with event: NSEvent) {}
 
     func processKey(_ event: NSEvent) {
+        // ⌘, toggles the parents' language preferences.
+        if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "," {
+            prefsOpen.toggle()
+            prefsNotice = nil
+            prefsCursor = 0
+            escStage = 0
+            needsDisplay = true
+            return
+        }
+        if prefsOpen {
+            handlePrefsKey(event)
+            return
+        }
+
         // Exit sequence: Esc, then ":", then "q". Anything else resets it.
         if event.keyCode == 53 { // Escape
             escStage = 1
@@ -204,9 +223,11 @@ final class TerminalView: NSView {
 
     private func revealWord() {
         let word = WordBank.all.randomElement()!
+        let langs = Languages.selected()
         wordCard = word
-        appendStatus("FILE DECRYPTED ▸ \(word.spanish.uppercased()) / \(word.english.uppercased())", color: cyan)
-        speak(word)
+        let names = langs.compactMap { word.names[$0.id]?.uppercased() }
+        appendStatus("FILE DECRYPTED ▸ " + names.joined(separator: " / "), color: cyan)
+        speak(word, in: langs)
 
         wordClearWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -214,26 +235,63 @@ final class TerminalView: NSView {
             self?.needsDisplay = true
         }
         wordClearWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0, execute: work)
+        // Leave the card up long enough for every language to be spoken.
+        let duration = 3.5 + 1.3 * Double(langs.count)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
         needsDisplay = true
     }
 
-    private func speak(_ word: Word) {
+    private func speak(_ word: Word, in langs: [Language]) {
         speech.stopSpeaking(at: .immediate)
+        for (index, lang) in langs.enumerated() {
+            guard let name = word.names[lang.id] else { continue }
+            let utterance = AVSpeechUtterance(string: name)
+            utterance.voice = AVSpeechSynthesisVoice(language: lang.voice)
+                ?? AVSpeechSynthesisVoice(language: lang.fallbackVoice)
+            utterance.rate = 0.45
+            utterance.preUtteranceDelay = index == 0 ? 0.4 : 0.5
+            speech.speak(utterance)
+        }
+    }
 
-        let spanish = AVSpeechUtterance(string: word.spanish)
-        spanish.voice = AVSpeechSynthesisVoice(language: "es-MX")
-            ?? AVSpeechSynthesisVoice(language: "es-ES")
-        spanish.rate = 0.45
-        spanish.preUtteranceDelay = 0.4
+    // MARK: - Preferences (⌘,)
 
-        let english = AVSpeechUtterance(string: word.english)
-        english.voice = AVSpeechSynthesisVoice(language: "en-US")
-        english.rate = 0.45
-        english.preUtteranceDelay = 0.6
+    private func handlePrefsKey(_ event: NSEvent) {
+        switch event.keyCode {
+        case 53: // Escape closes
+            prefsOpen = false
+            prefsNotice = nil
+        case 126: // up arrow
+            prefsCursor = (prefsCursor + Languages.all.count - 1) % Languages.all.count
+        case 125: // down arrow
+            prefsCursor = (prefsCursor + 1) % Languages.all.count
+        case 49, 36: // space / return toggles
+            toggleLanguage(at: prefsCursor)
+        default:
+            break
+        }
+        needsDisplay = true
+    }
 
-        speech.speak(spanish)
-        speech.speak(english)
+    private func toggleLanguage(at index: Int) {
+        let lang = Languages.all[index]
+        var selected = Languages.selectedIDs
+        if let existing = selected.firstIndex(of: lang.id) {
+            if selected.count <= 1 {
+                prefsNotice = "AT LEAST ONE LANGUAGE IS REQUIRED"
+                return
+            }
+            selected.remove(at: existing)
+            prefsNotice = nil
+        } else {
+            if selected.count >= Languages.maxSelected {
+                prefsNotice = "MAXIMUM \(Languages.maxSelected) LANGUAGES"
+                return
+            }
+            selected.append(lang.id)
+            prefsNotice = nil
+        }
+        Languages.selectedIDs = selected
     }
 
     private func accessDenied() {
@@ -325,45 +383,52 @@ final class TerminalView: NSView {
         drawScanlines()
         if let banner { drawBanner(banner) }
         if let wordCard { drawWordCard(wordCard) }
+        if prefsOpen { drawPrefs() }
+    }
+
+    /// Accent colors for the word rows and preference rows, by language
+    /// position.
+    private var rowColors: [NSColor] {
+        [
+            brightGreen,
+            amber,
+            cyan,
+            NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.75, alpha: 1),
+            NSColor(calibratedRed: 0.8, green: 0.7, blue: 1.0, alpha: 1),
+            NSColor(calibratedRed: 0.95, green: 0.95, blue: 0.8, alpha: 1),
+        ]
+    }
+
+    private func drawCentered(_ text: NSString, _ attrs: [NSAttributedString.Key: Any], y: CGFloat) {
+        let size = text.size(withAttributes: attrs)
+        text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: y), withAttributes: attrs)
     }
 
     private func drawWordCard(_ word: Word) {
+        let langs = Languages.selected()
+        let wordSize: CGFloat = langs.count >= 4 ? 32 : 44
+        let rowHeight = wordSize + 38
+
         let titleAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 17, weight: .semibold),
             .foregroundColor: cyan,
         ]
         let emojiAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 170),
-        ]
-        let spanishAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 46, weight: .bold),
-            .foregroundColor: brightGreen,
-        ]
-        let englishAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 46, weight: .bold),
-            .foregroundColor: amber,
-        ]
-        let labelEs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 14, weight: .medium),
-            .foregroundColor: brightGreen.withAlphaComponent(0.6),
-        ]
-        let labelEn: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 14, weight: .medium),
-            .foregroundColor: amber.withAlphaComponent(0.6),
+            .font: NSFont.systemFont(ofSize: 160),
         ]
 
-        let title = "▸ FILE DECRYPTED ◂" as NSString
-        let emoji = word.emoji as NSString
-        let spanish = word.spanish.uppercased() as NSString
-        let english = word.english.uppercased() as NSString
+        var widest: CGFloat = (word.emoji as NSString).size(withAttributes: emojiAttrs).width
+        for lang in langs {
+            let name = (word.names[lang.id] ?? "").uppercased() as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: wordSize, weight: .bold),
+            ]
+            widest = max(widest, name.size(withAttributes: attrs).width)
+        }
 
-        let widest = max(
-            spanish.size(withAttributes: spanishAttrs).width,
-            english.size(withAttributes: englishAttrs).width,
-            emoji.size(withAttributes: emojiAttrs).width
-        )
+        let emojiBlock: CGFloat = 195
         let boxWidth = max(560, widest + 160)
-        let boxHeight: CGFloat = 520
+        let boxHeight = 60 + emojiBlock + rowHeight * CGFloat(langs.count) + 16
         let box = NSRect(
             x: bounds.midX - boxWidth / 2,
             y: bounds.midY - boxHeight / 2,
@@ -378,17 +443,93 @@ final class TerminalView: NSView {
         border.lineWidth = 3
         border.stroke()
 
-        func drawCentered(_ text: NSString, _ attrs: [NSAttributedString.Key: Any], y: CGFloat) {
-            let size = text.size(withAttributes: attrs)
-            text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: y), withAttributes: attrs)
+        drawCentered("▸ FILE DECRYPTED ◂", titleAttrs, y: box.minY + 22)
+        drawCentered(word.emoji as NSString, emojiAttrs, y: box.minY + 56)
+
+        var y = box.minY + 60 + emojiBlock
+        for (index, lang) in langs.enumerated() {
+            let color = rowColors[index % rowColors.count]
+            let labelAttrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium),
+                .foregroundColor: color.withAlphaComponent(0.6),
+            ]
+            let wordAttrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: wordSize, weight: .bold),
+                .foregroundColor: color,
+            ]
+            drawCentered(lang.displayName as NSString, labelAttrs, y: y)
+            drawCentered((word.names[lang.id] ?? "").uppercased() as NSString, wordAttrs, y: y + 18)
+            y += rowHeight
+        }
+    }
+
+    private func drawPrefs() {
+        NSColor.black.withAlphaComponent(0.6).setFill()
+        bounds.fill()
+
+        let selected = Languages.selectedIDs
+        let rowHeight: CGFloat = 44
+        let boxWidth: CGFloat = 700
+        let boxHeight = 118 + rowHeight * CGFloat(Languages.all.count) + 64
+        let box = NSRect(
+            x: bounds.midX - boxWidth / 2,
+            y: bounds.midY - boxHeight / 2,
+            width: boxWidth,
+            height: boxHeight
+        )
+
+        NSColor.black.withAlphaComponent(0.94).setFill()
+        box.fill()
+        amber.setStroke()
+        let border = NSBezierPath(rect: box.insetBy(dx: 3, dy: 3))
+        border.lineWidth = 3
+        border.stroke()
+
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 18, weight: .bold),
+            .foregroundColor: amber,
+        ]
+        let subAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium),
+            .foregroundColor: amber.withAlphaComponent(0.55),
+        ]
+        drawCentered("▸ PREFERENCES — WORD CARD LANGUAGES ◂", titleAttrs, y: box.minY + 26)
+        drawCentered("PICK 1 TO \(Languages.maxSelected) — SHOWN AND SPOKEN AFTER ACCESS GRANTED" as NSString, subAttrs, y: box.minY + 58)
+
+        var y = box.minY + 100
+        for (index, lang) in Languages.all.enumerated() {
+            let isOn = selected.contains(lang.id)
+            let color = rowColors[index % rowColors.count]
+
+            if index == prefsCursor {
+                color.withAlphaComponent(0.15).setFill()
+                NSRect(x: box.minX + 24, y: y - 8, width: box.width - 48, height: rowHeight - 6).fill()
+            }
+            let rowAttrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: 20, weight: .semibold),
+                .foregroundColor: isOn ? color : color.withAlphaComponent(0.4),
+            ]
+            let marker = index == prefsCursor ? "▸" : " "
+            let check = isOn ? "[×]" : "[ ]"
+            ("\(marker) \(check)  \(lang.displayName)" as NSString).draw(
+                at: NSPoint(x: box.minX + 48, y: y),
+                withAttributes: rowAttrs
+            )
+            y += rowHeight
         }
 
-        drawCentered(title, titleAttrs, y: box.minY + 24)
-        drawCentered(emoji, emojiAttrs, y: box.minY + 60)
-        drawCentered("ESPAÑOL", labelEs, y: box.minY + 280)
-        drawCentered(spanish, spanishAttrs, y: box.minY + 302)
-        drawCentered("ENGLISH", labelEn, y: box.minY + 380)
-        drawCentered(english, englishAttrs, y: box.minY + 402)
+        if let prefsNotice {
+            let noticeAttrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: 14, weight: .bold),
+                .foregroundColor: alertRed,
+            ]
+            drawCentered("⚠ \(prefsNotice)" as NSString, noticeAttrs, y: y + 2)
+        }
+        let footerAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium),
+            .foregroundColor: amber.withAlphaComponent(0.55),
+        ]
+        drawCentered("↑/↓ MOVE    SPACE TOGGLE    ESC CLOSE", footerAttrs, y: box.maxY - 34)
     }
 
     private func drawHeader() {
@@ -489,8 +630,9 @@ final class TerminalView: NSView {
     func screenshotFinish(word: Word) {
         grantedCount = 2
         commitCurrentLine()
+        let names = Languages.selected().compactMap { word.names[$0.id]?.uppercased() }
         appendStatus("✔ ACCESS GRANTED — CLEARANCE LEVEL 2", color: brightGreen)
-        appendStatus("FILE DECRYPTED ▸ \(word.spanish.uppercased()) / \(word.english.uppercased())", color: cyan)
+        appendStatus("FILE DECRYPTED ▸ " + names.joined(separator: " / "), color: cyan)
         wordCard = word
         cursorOn = true
     }

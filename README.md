@@ -9,8 +9,10 @@
 
 Inspired by HackerTyper. Your kid mashes the keyboard and dramatic-looking
 code pours onto a full-screen terminal — and every **ACCESS GRANTED**
-"decrypts a file": a big picture appears with its name in Spanish and
-English, spoken aloud. A typing toy that doubles as bilingual word practice.
+"decrypts a file": a big picture appears with its name shown and spoken in
+the languages you choose (Spanish, English and French by default; German,
+Italian and Portuguese also available, up to 5 at once). A typing toy that
+doubles as multilingual word practice.
 
 **[⬇ Download the latest Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — open it, drag Terminalita to Applications, then right-click → Open the first time (the app is not notarized).
 
@@ -21,7 +23,9 @@ English, spoken aloud. A typing toy that doubles as bilingual word practice.
 Everything is fake and the app is deliberately boring under the hood:
 
 - **No network access** — nothing is sent or received, ever.
-- **No file access** — it reads and writes nothing on disk.
+- **No file access** — it reads and writes nothing on disk. The single
+  exception: your language selection is stored via the standard macOS
+  user-defaults system (one preference key, nothing else).
 - **No shell, no real commands** — the "code" is a hardcoded string
   revealed a few characters per keypress; keys are never interpreted.
 - **No system modification, no private APIs** — full-screen lockdown uses
@@ -48,6 +52,19 @@ open Terminalita.app
 
 Or without the bundle: `swift run -c release`. To package a
 drag-and-drop disk image: `./make-dmg.sh`.
+
+## Choosing languages (parents only)
+
+Press **⌘ ,** to open the language preferences — a keyboard-driven
+overlay, so the kiosk never breaks:
+
+![Terminalita language preferences overlay](docs/preferences.png)
+
+Use **↑/↓** to move, **space** to toggle, **Esc** to close. Pick 1 to 5
+of: Español, English, Français, Deutsch, Italiano, Português. The word
+cards show and speak every selected language, in that order. The default
+is Spanish + English + French, and your choice is remembered between
+launches.
 
 ## How to exit (parents only)
 
@@ -76,9 +93,10 @@ button, or from another device/user session run `pkill Terminalita`.
 ## Customizing
 
 - **The vocabulary** — add words in `Sources/Terminalita/WordBank.swift`
-  (emoji + English + Spanish per entry; the emoji is the picture, so no
-  image assets are needed). Voices are `es-MX` and `en-US` in
-  `speak(_:)` in `TerminalView.swift`.
+  (emoji + a name per language; the emoji is the picture, so no image
+  assets are needed). Languages and their speech voices are defined in
+  `Sources/Terminalita/Languages.swift` — adding a seventh language is a
+  one-line entry there plus translations in the word bank.
 - **The fake code** — edit the big string in
   `Sources/Terminalita/FakeCode.swift`. Paste in anything; it loops.
 - **Status messages & rewards** — the pools in `bigStatusLine()`,
