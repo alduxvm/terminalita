@@ -18,7 +18,11 @@ final class KioskWindow: NSWindow {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windows: [NSWindow] = []
     private var exitApproved = false
+    private var kioskActive = false
     private var sleepActivity: NSObjectProtocol?
+    private var keyboardGuard: KeyboardGuard?
+    private var permissionWindow: PermissionSetupWindowController?
+    private var permissionTimer: Timer?
 
     // Public kiosk-mode presentation options only. These hide the Dock
     // and menu bar and disable ⌘-Tab, Force Quit, ⌘-H and the Apple
@@ -35,6 +39,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if KeyboardGuard.isTrusted {
+            if !startProtectedKiosk() {
+                showPermissionSetup(guardFailed: true)
+            }
+        } else {
+            showPermissionSetup()
+        }
+    }
+
+    private func showPermissionSetup(guardFailed: Bool = false) {
+        if permissionWindow == nil {
+            let controller = PermissionSetupWindowController()
+            controller.onCheckPermission = { [weak self] in
+                self?.checkPermissionAndStart()
+            }
+            permissionWindow = controller
+        }
+
+        if guardFailed {
+            permissionWindow?.showGuardFailure()
+        } else {
+            permissionWindow?.showPermissionMissing()
+        }
+        permissionWindow?.showWindow(nil)
+        permissionWindow?.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        permissionTimer?.invalidate()
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard KeyboardGuard.isTrusted else { return }
+            self?.checkPermissionAndStart()
+        }
+        permissionTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func checkPermissionAndStart() {
+        guard !kioskActive else { return }
+        guard KeyboardGuard.isTrusted else {
+            permissionWindow?.showPermissionMissing()
+            return
+        }
+        if !startProtectedKiosk() {
+            permissionWindow?.showGuardFailure()
+        }
+    }
+
+    /// Installs the low-level filter before creating any kiosk windows. If
+    /// installation fails, the app remains in parent setup mode.
+    @discardableResult
+    private func startProtectedKiosk() -> Bool {
+        let guardInstance = KeyboardGuard()
+        guard guardInstance.start() else { return false }
+        keyboardGuard = guardInstance
+        kioskActive = true
+
+        permissionTimer?.invalidate()
+        permissionTimer = nil
+        permissionWindow?.close()
+        permissionWindow = nil
+        beginKioskSession()
+        return true
+    }
+
+    private func beginKioskSession() {
         NSApp.presentationOptions = kioskOptions
 
         // Keep the display awake during play. The hardware power button is
@@ -96,19 +165,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌘-Q (or anything else that asks the app to quit) lands here and is
     /// refused unless the Esc : q sequence was completed.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        exitApproved ? .terminateNow : .terminateCancel
+        guard kioskActive else { return .terminateNow }
+        return exitApproved ? .terminateNow : .terminateCancel
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !kioskActive
     }
 
     // If something manages to steal focus, grab it back so stray keypresses
     // keep landing in the fake terminal.
     func applicationDidResignActive(_ notification: Notification) {
-        if !exitApproved {
+        if kioskActive && !exitApproved {
             NSApp.activate(ignoringOtherApps: true)
         }
     }
 
     @objc private func reassertKiosk() {
-        guard !exitApproved else { return }
+        guard kioskActive && !exitApproved else { return }
         NSApp.presentationOptions = kioskOptions
         for window in windows.dropFirst() {
             window.orderFrontRegardless()
@@ -125,11 +199,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func requestExit() {
         exitApproved = true
+        keyboardGuard?.stop()
+        keyboardGuard = nil
+        if let sleepActivity {
+            ProcessInfo.processInfo.endActivity(sleepActivity)
+            self.sleepActivity = nil
+        }
+        NSCursor.unhide()
+        NSApp.terminate(nil)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        permissionTimer?.invalidate()
+        keyboardGuard?.stop()
         if let sleepActivity {
             ProcessInfo.processInfo.endActivity(sleepActivity)
         }
         NSCursor.unhide()
-        NSApp.terminate(nil)
     }
 }
 
