@@ -58,6 +58,7 @@ final class TerminalView: NSView {
     private var bannerClearWork: DispatchWorkItem?
     private var wordCard: Word?
     private var wordClearWork: DispatchWorkItem?
+    private var wordPicker = WordPicker(minimumRepeatGap: 5)
     private let speech = AVSpeechSynthesizer()
 
     /// ⌘, preferences overlay (language selection for the word cards).
@@ -247,7 +248,7 @@ final class TerminalView: NSView {
     }
 
     private func revealWord() {
-        let word = WordBank.all.randomElement()!
+        guard let word = wordPicker.next(from: WordBank.all) else { return }
         let langs = Languages.selected()
         wordCard = word
         let names = langs.compactMap { word.names[$0.id]?.uppercased() }

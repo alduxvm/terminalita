@@ -8,6 +8,39 @@ struct Word {
     let names: [String: String]
 }
 
+/// Randomly chooses words while keeping recently shown cards out of the
+/// candidate pool. With the full word bank, five different cards must appear
+/// before the same word can be selected again.
+struct WordPicker {
+    private let minimumRepeatGap: Int
+    private var recentEmojis: [String] = []
+
+    init(minimumRepeatGap: Int = 5) {
+        self.minimumRepeatGap = max(0, minimumRepeatGap)
+    }
+
+    mutating func next(from words: [Word]) -> Word? {
+        guard !words.isEmpty else { return nil }
+
+        // A smaller custom word bank still needs at least one eligible card.
+        let effectiveGap = min(minimumRepeatGap, words.count - 1)
+        if recentEmojis.count > effectiveGap {
+            recentEmojis.removeFirst(recentEmojis.count - effectiveGap)
+        }
+
+        let eligible = words.filter { !recentEmojis.contains($0.emoji) }
+        guard let word = eligible.randomElement() ?? words.randomElement() else {
+            return nil
+        }
+
+        recentEmojis.append(word.emoji)
+        if recentEmojis.count > effectiveGap {
+            recentEmojis.removeFirst(recentEmojis.count - effectiveGap)
+        }
+        return word
+    }
+}
+
 private func w(
     _ emoji: String, es: String, en: String, fr: String,
     de: String, it: String, pt: String
