@@ -61,7 +61,7 @@ Emergency exits if you forget the sequence: long-press the power button, or run 
 | Vocabulary (emoji + name per language) | `Sources/Terminalita/WordBank.swift` |
 | Languages & speech voices | `Sources/Terminalita/Languages.swift` |
 | The fake code that gets "typed" | `Sources/Terminalita/FakeCode.swift` |
-| Status messages, banners, event frequency | `TerminalView.swift` — `bigStatusLine()`, `traceWarning()`, `keysUntilBigEvent` |
+| Status messages, banners, reward timing | `TerminalView.swift` — `bigStatusLine()`, `traceWarning()`, `accessKeyRange`, `keysUntilDrama` |
 | Fonts, colors, CRT scanlines | top of `TerminalView.swift` |
 | Sounds (Glass, Pop, Basso) | `NSSound` lines in `TerminalView.swift` |
 | App icon / README screenshots | `Scripts/make-icon.swift` / `Scripts/make-screenshot.sh` |

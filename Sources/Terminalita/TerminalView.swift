@@ -30,7 +30,7 @@ final class TerminalView: NSView {
     private let cyan = NSColor(calibratedRed: 0.4, green: 0.9, blue: 1.0, alpha: 1)
 
     private let sideMargin: CGFloat = 24
-    private let topMargin: CGFloat = 44
+    private let topMargin: CGFloat = 66
     private let bottomMargin: CGFloat = 16
     private var lineHeight: CGFloat = 0
     private var charWidth: CGFloat = 0
@@ -47,7 +47,12 @@ final class TerminalView: NSView {
 
     /// Exit state machine: 0 = idle, 1 = saw Esc, 2 = saw Esc then ":".
     private var escStage = 0
-    private var keysUntilBigEvent = Int.random(in: 45...75)
+    private static let accessKeyRange = 45...65
+    private var accessTarget = 1
+    private var keysUntilAccess = 1
+    private var keysUntilDrama = Int.random(in: 80...150)
+    private var rewardInProgress = false
+    private var accessPending = false
     private var grantedCount = 0
     private var banner: Banner?
     private var bannerClearWork: DispatchWorkItem?
@@ -72,6 +77,7 @@ final class TerminalView: NSView {
         let probe: [NSAttributedString.Key: Any] = [.font: font]
         charWidth = ("M" as NSString).size(withAttributes: probe).width
         lineHeight = ceil(font.ascender - font.descender + font.leading) + 3
+        resetAccessProgress()
 
         blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -155,13 +161,8 @@ final class TerminalView: NSView {
 
         emitCode()
 
-        keysUntilBigEvent -= 1
-        if keysUntilBigEvent <= 0 {
-            keysUntilBigEvent = Int.random(in: 80...150)
-            bigEvent()
-        } else if Int.random(in: 0..<28) == 0 {
-            traceWarning()
-        }
+        let reachedAccess = advanceAccessProgress()
+        if !reachedAccess { advanceDrama() }
 
         cursorOn = true
         needsDisplay = true
@@ -194,16 +195,40 @@ final class TerminalView: NSView {
 
     // MARK: - Drama
 
-    private func bigEvent() {
-        switch Int.random(in: 0..<100) {
-        case 0..<45: accessGranted()
-        case 45..<70: bigStatusLine()
-        case 70..<85: traceWarning()
-        default: accessDenied()
+    /// Every cycle ends in a guaranteed reward. Decorative terminal events
+    /// run on their own counter and can never postpone ACCESS GRANTED.
+    @discardableResult
+    private func advanceAccessProgress() -> Bool {
+        guard keysUntilAccess > 0 else { return false }
+        keysUntilAccess -= 1
+        guard keysUntilAccess == 0 else { return false }
+
+        if rewardInProgress {
+            accessPending = true
+        } else {
+            accessGranted()
+        }
+        return true
+    }
+
+    private func resetAccessProgress() {
+        accessTarget = Int.random(in: Self.accessKeyRange)
+        keysUntilAccess = accessTarget
+    }
+
+    private func advanceDrama() {
+        keysUntilDrama -= 1
+        if keysUntilDrama <= 0 {
+            keysUntilDrama = Int.random(in: 80...150)
+            if Bool.random() { bigStatusLine() } else { traceWarning() }
+        } else if Int.random(in: 0..<28) == 0 {
+            traceWarning()
         }
     }
 
     private func accessGranted() {
+        resetAccessProgress()
+        rewardInProgress = true
         grantedCount += 1
         commitCurrentLine()
         appendStatus("✔ ACCESS GRANTED — CLEARANCE LEVEL \(grantedCount)", color: brightGreen)
@@ -215,7 +240,7 @@ final class TerminalView: NSView {
         NSSound(named: NSSound.Name("Glass"))?.play()
 
         // The real prize: once the banner clears, a "decrypted file" reveals
-        // a picture plus its name in Spanish and English, spoken aloud.
+        // a picture plus its names in the selected languages, spoken aloud.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
             self?.revealWord()
         }
@@ -231,8 +256,14 @@ final class TerminalView: NSView {
 
         wordClearWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            self?.wordCard = nil
-            self?.needsDisplay = true
+            guard let self else { return }
+            self.wordCard = nil
+            self.rewardInProgress = false
+            if self.accessPending {
+                self.accessPending = false
+                self.accessGranted()
+            }
+            self.needsDisplay = true
         }
         wordClearWork = work
         // Leave the card up long enough for every language to be spoken.
@@ -292,17 +323,6 @@ final class TerminalView: NSView {
             prefsNotice = nil
         }
         Languages.selectedIDs = selected
-    }
-
-    private func accessDenied() {
-        commitCurrentLine()
-        appendStatus("✘ ACCESS DENIED — RETRYING AUTH HANDSHAKE", color: alertRed)
-        showBanner(Banner(
-            title: "ACCESS DENIED",
-            subtitle: "KEEP TYPING — RETRYING AUTHENTICATION",
-            color: alertRed
-        ))
-        NSSound(named: NSSound.Name("Basso"))?.play()
     }
 
     private func bigStatusLine() {
@@ -540,6 +560,20 @@ final class TerminalView: NSView {
         ]
         (title as NSString).draw(at: NSPoint(x: sideMargin, y: 12), withAttributes: attrs)
 
+        let barWidth = 24
+        let completed = max(0, min(accessTarget, accessTarget - keysUntilAccess))
+        let ratio = Double(completed) / Double(max(1, accessTarget))
+        let filled = min(barWidth, Int(ratio * Double(barWidth)))
+        let bar = String(repeating: "█", count: filled)
+            + String(repeating: "░", count: barWidth - filled)
+        let percent = min(100, Int(ratio * 100))
+        let progress = "NEXT DECRYPTION ▸ [\(bar)] \(percent)%"
+        let progressAttrs: [NSAttributedString.Key: Any] = [
+            .font: headerFont,
+            .foregroundColor: percent == 100 ? brightGreen : codeGreen,
+        ]
+        (progress as NSString).draw(at: NSPoint(x: sideMargin, y: 34), withAttributes: progressAttrs)
+
         dimGreen.withAlphaComponent(0.3).setFill()
         NSRect(x: sideMargin, y: topMargin - 8, width: bounds.width - sideMargin * 2, height: 1).fill()
     }
@@ -624,10 +658,14 @@ final class TerminalView: NSView {
     // Hooks used only by Scripts/make-screenshot.swift (compiled with
     // -D SCREENSHOT_TOOL). They are not part of the app build.
     func screenshotBegin() {
-        keysUntilBigEvent = .max // no surprise banners or sounds while staging
+        accessTarget = .max
+        keysUntilAccess = .max
+        keysUntilDrama = .max // no surprise banners or sounds while staging
     }
 
     func screenshotFinish(word: Word) {
+        accessTarget = 60
+        keysUntilAccess = 20
         grantedCount = 2
         commitCurrentLine()
         let names = Languages.selected().compactMap { word.names[$0.id]?.uppercased() }
