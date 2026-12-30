@@ -4,8 +4,8 @@ name: Release
 # version tag (v1.0, v1.1, ...) is pushed:
 #   git tag v1.0 && git push origin v1.0
 #
-# Signs and notarizes when these repository secrets exist; otherwise it warns
-# and publishes an ad-hoc signed build:
+# Signs and notarizes the app with these repository secrets, and publishes
+# nothing if they are missing:
 #   DEVELOPER_ID_P12           Developer ID Application certificate, base64
 #   DEVELOPER_ID_P12_PASSWORD  password chosen when exporting it
 #   NOTARY_KEY_P8              App Store Connect team API key, base64
@@ -40,10 +40,12 @@ jobs:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
           KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_ISSUER }}
         run: |
-          if [ -z "$P12" ] || [ -z "$KEY_P8" ]; then
-            echo "::warning::Signing secrets are missing: this release will not be notarized"
-            exit 0
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ] || [ -z "$KEY_P8" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER" ]; then
+            echo "::error::Signing secrets are missing, so nothing was released. See the top of release.yml"
+            exit 1
           fi
           umask 077
           keychain="$RUNNER_TEMP/signing.keychain-db"

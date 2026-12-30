@@ -109,7 +109,7 @@ Rebuild with `./build-app.sh` after any change.
 
 Set the version in `Resources/Info.plist`, then push a matching tag (`git tag v1.3 && git push origin v1.3`). A GitHub Actions workflow runs the tests, builds a universal `Terminalita.dmg` and attaches it to a GitHub Release.
 
-The workflow signs the app with a Developer ID certificate and has Apple notarize it when the repository secrets listed at the top of `.github/workflows/release.yml` are set. Without them the build is ad-hoc signed, and people who download it have to approve it once with **Open Anyway** in **System Settings → Privacy & Security**.
+The workflow signs the app with a Developer ID certificate and has Apple notarize it, using the repository secrets listed at the top of `.github/workflows/release.yml`. If they are missing it stops without publishing. Local builds without a certificate are ad-hoc signed.
 
 </details>
 
