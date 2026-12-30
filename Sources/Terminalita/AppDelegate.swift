@@ -24,25 +24,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionWindow: PermissionSetupWindowController?
     private var permissionTimer: Timer?
 
+    /// Since macOS 27.3 the guard's permission comes with warnings about
+    /// passwords and bank accounts, so there it is offered but not asked for.
+    private var wantsProtection = !KeyboardGuard.needsAllApplicationsAccess
+
     // Public kiosk-mode presentation options only. These hide the Dock
     // and menu bar and disable ⌘-Tab, Force Quit, ⌘-H and the Apple
     // menu while the app is frontmost. Nothing here touches the system;
     // everything is restored the instant the app quits.
-    private let kioskOptions: NSApplication.PresentationOptions = [
-        .hideDock,
-        .hideMenuBar,
-        .disableAppleMenu,
-        .disableProcessSwitching,
-        .disableForceQuit,
-        .disableSessionTermination,
-        .disableHideApplication,
-    ]
+    private let kioskOptions: NSApplication.PresentationOptions = {
+        var options: NSApplication.PresentationOptions = [
+            .hideDock,
+            .hideMenuBar,
+            .disableAppleMenu,
+            .disableProcessSwitching,
+            .disableForceQuit,
+            .disableSessionTermination,
+            .disableHideApplication,
+            .disableCursorLocationAssistance,
+        ]
+        if #available(macOS 27.0, *) {
+            // .disableScreenCornerInteractions, by value so that the app
+            // still builds with older versions of Xcode.
+            options.insert(NSApplication.PresentationOptions(rawValue: 1 << 15))
+        }
+        return options
+    }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let controller = PermissionSetupWindowController()
         controller.onCheckPermission = { [weak self] in self?.refreshSetup() }
         controller.onStart = { [weak self] in self?.startIfProtected() }
         controller.onStartBasic = { [weak self] in self?.startBasic() }
+        controller.onAddProtection = { [weak self] in
+            self?.wantsProtection = true
+            self?.refreshSetup()
+        }
         permissionWindow = controller
 
         refreshSetup()
@@ -56,6 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !kioskActive else { return }
         guard KeyboardGuard.isTrusted else {
             disarmGuard()
+            guard wantsProtection else {
+                permissionWindow?.showReady(protected: false)
+                return
+            }
             permissionWindow?.showPermissionMissing()
             waitForPermission()
             return
@@ -72,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             keyboardGuard = guardInstance
         }
-        permissionWindow?.showReady()
+        permissionWindow?.showReady(protected: true)
     }
 
     private func waitForPermission() {

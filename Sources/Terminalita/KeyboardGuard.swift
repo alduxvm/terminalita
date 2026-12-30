@@ -1,5 +1,6 @@
 import ApplicationServices
 import CoreGraphics
+import Foundation
 
 /// Filters macOS-level keyboard shortcuts before they can escape the kiosk.
 /// An active event tap requires the parent to grant Accessibility permission.
@@ -43,12 +44,22 @@ final class KeyboardGuard {
         return AXIsProcessTrustedWithOptions(allApplications as CFDictionary)
     }
 
-    /// Ask macOS to show Terminalita in Privacy & Security.
-    @discardableResult
-    static func requestPermission() -> Bool {
+    /// Opens System & App Protection Override on macOS 27.3 and later, and
+    /// Accessibility on earlier versions.
+    static let settingsURL = URL(
+        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+    )!
+
+    /// Ask macOS to list Terminalita in Privacy & Security. macOS may show a
+    /// prompt of its own, but not every time, so also open `settingsURL`.
+    static func requestPermission() {
         var options: [String: Any] = allApplicationsOption ?? [:]
         options[kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String] = true
-        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+        if needsAllApplicationsAccess {
+            // Lists the app under "Recently Requested" in the + menu.
+            _ = CGRequestPostEventAccess()
+        }
     }
 
     /// These public constants are new in the macOS 27.3 SDK. Looking them up

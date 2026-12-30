@@ -1,11 +1,15 @@
 import AppKit
 
-/// Parent-facing window shown before kiosk mode: the permission steps when
-/// they are needed, then a start screen. Both show how to leave kid mode.
+/// Parent-facing window shown before kiosk mode: a start screen, and the
+/// permission steps for the keyboard guard. Both show how to leave kid mode.
 final class PermissionSetupWindowController: NSWindowController {
     var onCheckPermission: (() -> Void)?
     var onStart: (() -> Void)?
     var onStartBasic: (() -> Void)?
+    var onAddProtection: (() -> Void)?
+
+    /// Whether the start screen starts protected mode or Basic Mode.
+    private var startsProtected = true
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let explanation = NSTextField(wrappingLabelWithString: "")
@@ -14,11 +18,12 @@ final class PermissionSetupWindowController: NSWindowController {
     private let checkButton = NSButton(title: "Check Again", target: nil, action: nil)
     private let openButton = NSButton(title: "Open Privacy Settings", target: nil, action: nil)
     private let basicButton = NSButton(title: "Play in Basic Mode", target: nil, action: nil)
+    private let protectButton = NSButton(title: "Block More Shortcuts…", target: nil, action: nil)
     private let startButton = NSButton(title: "Start  ⏎", target: nil, action: nil)
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 660, height: 580),
+            contentRect: NSRect(x: 0, y: 0, width: 660, height: 640),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -33,23 +38,30 @@ final class PermissionSetupWindowController: NSWindowController {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func showPermissionMissing() {
-        let place = KeyboardGuard.needsAllApplicationsAccess
-            ? "Privacy & Security → System & App Protection Override, for all apps"
-            : "Privacy & Security → Accessibility"
+        let instructions = KeyboardGuard.needsAllApplicationsAccess
+            ? "In System & App Protection Override, click +, pick Terminalita, and choose Override System Protections (not Choose Apps)."
+            : "In Accessibility, turn on Terminalita."
         titleLabel.stringValue = "Enable protected keyboard mode"
-        explanation.stringValue = "Terminalita needs permission to block macOS shortcuts before a child can activate Notes, VoiceOver, Mouse Keys, or other system features. It blocks keys only in kid mode and stops when the app exits. macOS may describe this permission in much broader terms; Terminalita uses it only for the keyboard.\n\nOr play in Basic Mode without it: ⌘-Tab, ⌘-Q and Force Quit stay off, but some macOS shortcuts, such as VoiceOver, Quick Note or Sticky Keys, can still open."
-        steps.stringValue = "1. Click Open Privacy Settings.\n2. Enable Terminalita in \(place).\n3. Return here to start."
+        let warning = KeyboardGuard.needsAllApplicationsAccess
+            ? "macOS will warn that Terminalita could see your data and control your Mac, because it has no smaller permission for this. Terminalita only checks which keys to block, and never records or sends anything."
+            : "It blocks keys only in kid mode, stops when the app exits, and never records or sends anything."
+        explanation.stringValue = "Terminalita needs permission to block macOS shortcuts before a child can activate Notes, VoiceOver, Mouse Keys, or other system features. \(warning)\n\nOr play in Basic Mode without it: ⌘-Tab, ⌘-Q and Force Quit stay off, but some macOS shortcuts, such as VoiceOver, Quick Note or Sticky Keys, can still open."
+        steps.stringValue = "1. Click Open Privacy Settings.\n2. \(instructions)\n3. Return here to start.\n\nAlready listed? An older version may have added it: select it, click −, then add it again."
         steps.isHidden = false
         setStatus("Protection is not active yet.", .systemOrange)
         showButtons(ready: false)
     }
 
-    func showReady() {
+    func showReady(protected: Bool) {
+        startsProtected = protected
         titleLabel.stringValue = "Ready to play"
-        explanation.stringValue = "Terminalita will fill the screen and lock the keyboard until you use the exit keys below. To choose the languages, press ⌘ and comma during play."
+        let intro = "Terminalita will fill the screen until you use the exit keys below. To choose the languages, press ⌘ and comma during play."
+        let limits = "⌘-Tab, ⌘-Q and Force Quit are off during play. Some macOS shortcuts, such as VoiceOver, Quick Note or Sticky Keys, can still open."
+        explanation.stringValue = protected ? intro : "\(intro)\n\n\(limits)"
         steps.isHidden = true
         setStatus("Press Return to start.", .systemGreen)
         showButtons(ready: true)
+        protectButton.isHidden = protected
     }
 
     func askForKeyPress() {
@@ -58,7 +70,7 @@ final class PermissionSetupWindowController: NSWindowController {
 
     func showGuardFailure() {
         let advice = KeyboardGuard.needsAllApplicationsAccess
-            ? "Allow Terminalita for all apps, not only chosen ones, then quit and reopen it."
+            ? "In System & App Protection Override, give Terminalita Override System Protections, not Choose Apps, then quit and reopen it."
             : "Turn the permission off and on again, then quit and reopen Terminalita."
         setStatus("macOS is not letting the keyboard guard work. \(advice)", .systemRed)
         showButtons(ready: false)
@@ -75,6 +87,7 @@ final class PermissionSetupWindowController: NSWindowController {
         openButton.isHidden = ready
         checkButton.isHidden = ready
         basicButton.isHidden = ready
+        protectButton.isHidden = true
         startButton.keyEquivalent = ready ? "\r" : ""
         openButton.keyEquivalent = ready ? "" : "\r"
     }
@@ -109,9 +122,11 @@ final class PermissionSetupWindowController: NSWindowController {
         checkButton.action = #selector(checkPermission)
         basicButton.target = self
         basicButton.action = #selector(startBasic)
+        protectButton.target = self
+        protectButton.action = #selector(addProtection)
         startButton.target = self
         startButton.action = #selector(start)
-        for button in [openButton, checkButton, basicButton, startButton] {
+        for button in [openButton, checkButton, basicButton, protectButton, startButton] {
             button.bezelStyle = .rounded
         }
 
@@ -122,7 +137,7 @@ final class PermissionSetupWindowController: NSWindowController {
         )
         quitButton.bezelStyle = .rounded
 
-        let buttons = NSStackView(views: [quitButton, checkButton, basicButton, openButton, startButton])
+        let buttons = NSStackView(views: [quitButton, checkButton, basicButton, openButton, protectButton, startButton])
         buttons.orientation = .horizontal
         buttons.alignment = .centerY
         buttons.spacing = 12
@@ -154,6 +169,7 @@ final class PermissionSetupWindowController: NSWindowController {
 
     @objc private func openPrivacySettings() {
         KeyboardGuard.requestPermission()
+        NSWorkspace.shared.open(KeyboardGuard.settingsURL)
         onCheckPermission?()
     }
 
@@ -162,7 +178,11 @@ final class PermissionSetupWindowController: NSWindowController {
     }
 
     @objc private func start() {
-        onStart?()
+        if startsProtected { onStart?() } else { onStartBasic?() }
+    }
+
+    @objc private func addProtection() {
+        onAddProtection?()
     }
 
     @objc private func startBasic() {

@@ -9,12 +9,14 @@
 
 Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours onto a full-screen terminal. Every **ACCESS GRANTED** "decrypts a file" — a big picture appears and its name is shown and spoken in the languages you choose (Spanish, English and French by default; German, Italian and Portuguese too, up to 5 at once).
 
-**[⬇ Download Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — drag to Applications. The app is open source but not notarized by Apple, so the first launch shows *"Apple could not verify…"*: click **Done** (not Move to Trash), then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. One time only. (Terminal alternative: `xattr -dr com.apple.quarantine /Applications/Terminalita.app`.) Terminalita then guides the parent through a one-time keyboard permission, or lets them play in Basic Mode without it. Runs on Apple silicon and Intel Macs.
+**[⬇ Download Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — drag to Applications. The app is open source but not notarized by Apple, so the first launch shows *"Apple could not verify…"*: click **Done** (not Move to Trash), then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. One time only. (Terminal alternative: `xattr -dr com.apple.quarantine /Applications/Terminalita.app`.) A start screen for parents then shows the exit keys. Runs on Apple silicon and Intel Macs.
 
 > [!IMPORTANT]
-> **Keyboard protection is strongly recommended.** Enable Terminalita in **System Settings → Privacy & Security → Accessibility** when prompted. From macOS 27.3 the setting is called **System & App Protection Override**, and Terminalita must be allowed for all apps; macOS describes that permission very broadly, but Terminalita uses it only for the keyboard. This lets the app block system-level keyboard shortcuts so children cannot accidentally activate macOS features such as Quick Note, VoiceOver, Mouse Keys or Sticky Keys while playing. Protected kid mode starts only after a real key press has confirmed that the protection works.
+> **Terminalita plays in one of two modes.**
 >
-> **Basic Mode** needs no permission. ⌘-Tab, ⌘-Q and Force Quit stay off, but some macOS shortcuts, including the ones above, can still open.
+> **Basic Mode** needs no permission. ⌘-Tab, ⌘-Q, Force Quit, the Dock and the menu bar are off, but a child can still open some macOS features by accident, such as Quick Note, VoiceOver, Mouse Keys or Sticky Keys. This is the default from macOS 27.3.
+>
+> **Protected mode** blocks those shortcuts too, and needs a permission. Before macOS 27.3 it is **Privacy & Security → Accessibility**, and Terminalita asks for it at first launch. From macOS 27.3 it is **System & App Protection Override**: choose **Block More Shortcuts…** on the start screen, then give Terminalita **Override System Protections**, not **Choose Apps**. macOS warns that such an app could see your data and control your Mac, because it has no smaller permission for blocking keys. Terminalita only checks which keys to block, and never records or sends anything. If you are updating from v1.2 or earlier, remove the old Terminalita entry there with **−** first, then add it again.
 
 ![Terminalita showing ACCESS GRANTED and a decrypted lion word card](docs/access-granted.png)
 
@@ -23,7 +25,7 @@ Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours
 - **No network access** — nothing is sent or received, ever.
 - **No file access** — the only thing stored is the language preference (one standard user-defaults key).
 - **No shell, no real commands** — the "code" is a hardcoded string; keystrokes are never executed, recorded or saved.
-- **Protected keyboard mode** — one-time permission lets a public Core Graphics event tap block macOS shortcuts such as Quick Note, VoiceOver, Mouse Keys and Sticky Keys. The guard blocks keys only during kid mode and is removed immediately on exit; on the parent start screen it only confirms that key presses reach it.
+- **Protected keyboard mode** — an optional permission lets a public Core Graphics event tap block macOS shortcuts such as Quick Note, VoiceOver, Mouse Keys and Sticky Keys. The guard blocks keys only during kid mode and is removed immediately on exit; on the parent start screen it only confirms that key presses reach it.
 - **No system modification, no private APIs** — only Apple's public kiosk presentation options, Core Graphics event filtering and the offline `AVSpeechSynthesizer`.
 - **Hard to escape by accident** — Dock, menu bar, system keyboard shortcuts (in protected mode), ⌘-Tab, ⌘-Q, ⌘-H and Force Quit are disabled or swallowed while the app runs, and restored the instant it quits.
 - **Verifiable builds** — every DMG is compiled from this source by GitHub Actions ([build logs](https://github.com/alduxvm/terminalita/actions/workflows/release.yml)).
@@ -32,14 +34,14 @@ Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours
 
 | What | Keys |
 |---|---|
-| **First launch** | Follow the parent window to give Terminalita its keyboard permission, or choose **Play in Basic Mode** |
+| **First launch** | Read the start screen; it explains the two modes above |
 | **Start kid mode** | `Return` on the start screen, which also shows the exit keys |
 | **Exit the app** | `Esc` then `:` then `q`  (colon = Shift + `;`) |
 | **Language preferences** | `⌘` `,` — then ↑/↓ move, space toggle, Esc close |
 
 Any wrong key resets the exit sequence, so random mashing won't quit. In preferences, pick 1–5 languages — the word cards show and speak each one, and your choice is remembered.
 
-Terminalita never starts protected mode unless the keyboard guard is working, and never falls back to Basic Mode by itself. Permission does not give the app a shell or access to documents; it is used only to discard dangerous system-level keystrokes while the kiosk is running.
+Terminalita never starts protected mode unless the keyboard guard is working, and never falls back to Basic Mode by itself. Terminalita uses the permission only to discard dangerous system-level keystrokes while the kiosk is running, never to open documents, other apps or a shell.
 
 ![Terminalita language preferences overlay](docs/preferences.png)
 
