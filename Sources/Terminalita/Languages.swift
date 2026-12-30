@@ -22,8 +22,8 @@ enum Languages {
     static let defaultSelection = ["es", "en", "fr"]
     private static let defaultsKey = "wordLanguages"
 
-    /// The only thing the app ever persists: which languages the word
-    /// cards use, stored in the app's own user defaults.
+    /// Which languages the word cards use, stored in the app's own user
+    /// defaults. The app's only other stored setting is the last mode used.
     static var selectedIDs: [String] {
         get {
             let stored = UserDefaults.standard.stringArray(forKey: defaultsKey) ?? defaultSelection

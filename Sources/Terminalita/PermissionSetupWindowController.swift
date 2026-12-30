@@ -59,9 +59,17 @@ final class PermissionSetupWindowController: NSWindowController {
         let limits = "⌘-Tab, ⌘-Q and Force Quit are off during play. Some macOS shortcuts, such as VoiceOver, Quick Note or Sticky Keys, can still open."
         explanation.stringValue = protected ? intro : "\(intro)\n\n\(limits)"
         steps.isHidden = true
-        setStatus("Press Return to start.", .systemGreen)
+        askForStart()
         showButtons(ready: true)
         protectButton.isHidden = protected
+    }
+
+    func askForStart() {
+        setStatus("Press Return to start.", .systemGreen)
+    }
+
+    func showCountdown(_ seconds: Int) {
+        setStatus("Starting in \(seconds)… Click or press any key to stay here.", .systemGreen)
     }
 
     func askForKeyPress() {

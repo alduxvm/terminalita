@@ -28,6 +28,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// passwords and bank accounts, so there it is offered but not asked for.
     private var wantsProtection = !KeyboardGuard.needsAllApplicationsAccess
 
+    private enum Mode: String {
+        case protected, basic
+    }
+
+    /// The mode a parent last started, kept so that later launches can start
+    /// it by themselves.
+    private var lastStartedMode: Mode? {
+        get { UserDefaults.standard.string(forKey: "lastStartedMode").flatMap(Mode.init) }
+        set { UserDefaults.standard.set(newValue?.rawValue, forKey: "lastStartedMode") }
+    }
+
+    private var countdownTimer: Timer?
+    private var countdownMonitor: Any?
+    private var hasCountedDown = false
+
     // Public kiosk-mode presentation options only. These hide the Dock
     // and menu bar and disable ⌘-Tab, Force Quit, ⌘-H and the Apple
     // menu while the app is frontmost. Nothing here touches the system;
@@ -70,11 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shows the parent either the permission steps or the start screen.
     private func refreshSetup() {
-        guard !kioskActive else { return }
+        guard !kioskActive, countdownTimer == nil else { return }
         guard KeyboardGuard.isTrusted else {
             disarmGuard()
             guard wantsProtection else {
                 permissionWindow?.showReady(protected: false)
+                startCountdown(for: .basic)
                 return
             }
             permissionWindow?.showPermissionMissing()
@@ -94,6 +110,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyboardGuard = guardInstance
         }
         permissionWindow?.showReady(protected: true)
+        startCountdown(for: .protected)
+    }
+
+    /// After the first time, starts by itself unless the parent clicks or
+    /// presses a key within two seconds. A mode the parent has not started
+    /// before always waits, so losing the permission never goes unnoticed.
+    private func startCountdown(for mode: Mode) {
+        guard !hasCountedDown, NSApp.isActive, lastStartedMode == mode else { return }
+        hasCountedDown = true
+
+        var secondsLeft = 2
+        permissionWindow?.showCountdown(secondsLeft)
+        countdownMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .keyDown]
+        ) { [weak self] event in
+            self?.cancelCountdown()
+            return event
+        }
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            secondsLeft -= 1
+            guard secondsLeft <= 0 else {
+                self?.permissionWindow?.showCountdown(secondsLeft)
+                return
+            }
+            self?.cancelCountdown()
+            switch mode {
+            case .protected: self?.startIfProtected(automatically: true)
+            case .basic: self?.startBasic()
+            }
+        }
+        countdownTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func cancelCountdown() {
+        guard countdownTimer != nil else { return }
+        countdownTimer?.invalidate()
+        countdownTimer = nil
+        if let countdownMonitor { NSEvent.removeMonitor(countdownMonitor) }
+        countdownMonitor = nil
+        permissionWindow?.askForStart()
     }
 
     private func waitForPermission() {
@@ -112,12 +169,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyboardGuard = nil
     }
 
-    /// Protected kid mode starts only once the guard has received a real key press.
-    /// Permission alone is no proof: macOS can report it as granted and
-    /// still deliver no keys to the guard.
-    private func startIfProtected() {
+    /// A parent starts protected mode only once the guard has received a real
+    /// key press. Permission alone is no proof: macOS can report it as granted
+    /// and still deliver no keys to the guard. Automatic starts rely on that
+    /// earlier proof, and on the permission still being there.
+    private func startIfProtected(automatically: Bool = false) {
         guard !kioskActive else { return }
-        guard let keyboardGuard, keyboardGuard.hasSeenKeyPress else {
+        if automatically && !KeyboardGuard.isTrusted {
+            refreshSetup()
+            return
+        }
+        guard let keyboardGuard, automatically || keyboardGuard.hasSeenKeyPress else {
             if NSApp.currentEvent?.type == .keyDown {
                 permissionWindow?.showGuardFailure()
             } else {
@@ -127,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         keyboardGuard.isBlocking = true
+        lastStartedMode = .protected
         beginKioskSession()
     }
 
@@ -136,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startBasic() {
         guard !kioskActive else { return }
         disarmGuard()
+        lastStartedMode = .basic
         beginKioskSession()
     }
 
@@ -221,6 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if kioskActive {
             if !exitApproved { NSApp.activate(ignoringOtherApps: true) }
         } else {
+            cancelCountdown()
             // The parent may be on the way to System Settings. Turning the
             // permission off while an event tap is installed can freeze input.
             disarmGuard()

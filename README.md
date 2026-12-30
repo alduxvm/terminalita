@@ -23,7 +23,7 @@ Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours
 ## Safe for kids
 
 - **No network access** — nothing is sent or received, ever.
-- **No file access** — the only thing stored is the language preference (one standard user-defaults key).
+- **No file access** — the only things stored are the language preference and the last mode used (two standard user-defaults keys).
 - **No shell, no real commands** — the "code" is a hardcoded string; keystrokes are never executed, recorded or saved.
 - **Protected keyboard mode** — an optional permission lets a public Core Graphics event tap block macOS shortcuts such as Quick Note, VoiceOver, Mouse Keys and Sticky Keys. The guard blocks keys only during kid mode and is removed immediately on exit; on the parent start screen it only confirms that key presses reach it.
 - **No system modification, no private APIs** — only Apple's public kiosk presentation options, Core Graphics event filtering and the offline `AVSpeechSynthesizer`.
@@ -35,13 +35,13 @@ Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours
 | What | Keys |
 |---|---|
 | **First launch** | Read the start screen; it explains the two modes above |
-| **Start kid mode** | `Return` on the start screen, which also shows the exit keys |
+| **Start kid mode** | `Return` on the start screen, which also shows the exit keys. After the first time it starts by itself in 2 seconds; click or press any key to stay on the start screen |
 | **Exit the app** | `Esc` then `:` then `q`  (colon = Shift + `;`) |
 | **Language preferences** | `⌘` `,` — then ↑/↓ move, space toggle, Esc close |
 
 Any wrong key resets the exit sequence, so random mashing won't quit. In preferences, pick 1–5 languages — the word cards show and speak each one, and your choice is remembered.
 
-Terminalita never starts protected mode unless the keyboard guard is working, and never falls back to Basic Mode by itself. Terminalita uses the permission only to discard dangerous system-level keystrokes while the kiosk is running, never to open documents, other apps or a shell.
+The first time, Terminalita starts protected mode only after a real key press has confirmed that the keyboard guard works. It never falls back to Basic Mode by itself: if the permission goes missing, the start screen waits for a parent. Terminalita uses the permission only to discard dangerous system-level keystrokes while the kiosk is running, never to open documents, other apps or a shell.
 
 ![Terminalita language preferences overlay](docs/preferences.png)
 
