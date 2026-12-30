@@ -9,14 +9,10 @@
 
 Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours onto a full-screen terminal. Every **ACCESS GRANTED** "decrypts a file" — a big picture appears and its name is shown and spoken in the languages you choose (Spanish, English and French by default; German, Italian and Portuguese too, up to 5 at once).
 
-**[⬇ Download Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — drag to Applications. The app is open source but not notarized by Apple, so the first launch shows *"Apple could not verify…"*: click **Done** (not Move to Trash), then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. One time only. (Terminal alternative: `xattr -dr com.apple.quarantine /Applications/Terminalita.app`.) A start screen for parents then shows the exit keys. Runs on Apple silicon and Intel Macs.
+**[⬇ Download Terminalita.dmg](https://github.com/alduxvm/terminalita/releases/latest)** — drag to Applications. From version 1.3 it is signed by Altax Technologies Inc. and notarized by Apple, so it opens like any other app. A start screen for parents then shows the exit keys. Runs on Apple silicon and Intel Macs.
 
 > [!IMPORTANT]
-> **Terminalita plays in one of two modes.**
->
-> **Basic Mode** needs no permission. ⌘-Tab, ⌘-Q, Force Quit, the Dock and the menu bar are off, but a child can still open some macOS features by accident, such as Quick Note, VoiceOver, Mouse Keys or Sticky Keys. This is the default from macOS 27.3.
->
-> **Protected mode** blocks those shortcuts too, and needs a permission. Before macOS 27.3 it is **Privacy & Security → Accessibility**, and Terminalita asks for it at first launch. From macOS 27.3 it is **System & App Protection Override**: choose **Block More Shortcuts…** on the start screen, then give Terminalita **Override System Protections**, not **Choose Apps**. macOS warns that such an app could see your data and control your Mac, because it has no smaller permission for blocking keys. Terminalita only checks which keys to block, and never records or sends anything. If you are updating from v1.2 or earlier, remove the old Terminalita entry there with **−** first, then add it again.
+> **macOS shows a serious warning if you turn on full keyboard protection.** You can play without it. [What the permission is for, and why macOS warns about it](#the-keyboard-permission).
 
 ![Terminalita showing ACCESS GRANTED and a decrypted lion word card](docs/access-granted.png)
 
@@ -30,11 +26,37 @@ Inspired by HackerTyper: your kid mashes the keyboard and movie-style code pours
 - **Hard to escape by accident** — Dock, menu bar, system keyboard shortcuts (in protected mode), ⌘-Tab, ⌘-Q, ⌘-H and Force Quit are disabled or swallowed while the app runs, and restored the instant it quits.
 - **Verifiable builds** — every DMG is compiled from this source by GitHub Actions ([build logs](https://github.com/alduxvm/terminalita/actions/workflows/release.yml)).
 
+## The keyboard permission
+
+Kids press everything at once, and some combinations open macOS features such as VoiceOver, Quick Note, Mouse Keys or Sticky Keys. An app can block those only with a special permission, so Terminalita has two modes:
+
+| | Basic Mode | Protected mode |
+|---|---|---|
+| **Permission** | None | Needed |
+| **⌘-Tab, ⌘-Q, Force Quit, Dock, menu bar** | Off | Off |
+| **VoiceOver, Quick Note, Mouse Keys, Sticky Keys** | Can open by accident | Blocked |
+| **Default on** | macOS 27.3 and later | Earlier versions, which ask at first launch |
+
+**Why macOS warns you.** To block a shortcut, Terminalita has to see each key before macOS does. macOS has no small permission for that. From version 27.3 it comes only as **System & App Protection Override**, which would also let an app read your data, see your passwords as you type and control your Mac. The warning describes everything the permission allows, not what Terminalita does.
+
+**What Terminalita does with it.** It checks each key during play and discards the dangerous shortcuts. It never records keys, opens your files or other apps, or connects to the internet. The code is short and public: [`KeyboardGuard.swift`](Sources/Terminalita/KeyboardGuard.swift). If you are not comfortable with the permission, play in Basic Mode.
+
+**To turn it on** (macOS 27.3 and later):
+
+1. On the start screen, choose **Block More Shortcuts…**, then **Open Privacy Settings**.
+2. If Terminalita is already listed from version 1.2 or earlier, select it and click **−**.
+3. Click **+**, pick Terminalita and choose **Override System Protections**, not **Choose Apps**.
+4. Click **OK** on each item, then **Allow System & App Protection Override**.
+
+On earlier versions, turn on Terminalita in **System Settings → Privacy & Security → Accessibility**.
+
+**To turn it off**, quit Terminalita first, then remove it from the same list.
+
 ## For parents
 
 | What | Keys |
 |---|---|
-| **First launch** | Read the start screen; it explains the two modes above |
+| **First launch** | Read the start screen, and choose a [mode](#the-keyboard-permission) |
 | **Start kid mode** | `Return` on the start screen, which also shows the exit keys. After the first time it starts by itself in 2 seconds; click or press any key to stay on the start screen |
 | **Exit the app** | `Esc` then `:` then `q`  (colon = Shift + `;`) |
 | **Language preferences** | `⌘` `,` — then ↑/↓ move, space toggle, Esc close |
@@ -87,7 +109,7 @@ Rebuild with `./build-app.sh` after any change.
 
 Set the version in `Resources/Info.plist`, then push a matching tag (`git tag v1.3 && git push origin v1.3`). A GitHub Actions workflow runs the tests, builds a universal `Terminalita.dmg` and attaches it to a GitHub Release.
 
-The workflow signs the app with a Developer ID certificate and has Apple notarize it when the repository secrets listed at the top of `.github/workflows/release.yml` are set. Without them the build is ad-hoc signed, and downloads need the one-time **Open Anyway** approval described above.
+The workflow signs the app with a Developer ID certificate and has Apple notarize it when the repository secrets listed at the top of `.github/workflows/release.yml` are set. Without them the build is ad-hoc signed, and people who download it have to approve it once with **Open Anyway** in **System Settings → Privacy & Security**.
 
 </details>
 
