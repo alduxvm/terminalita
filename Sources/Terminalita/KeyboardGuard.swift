@@ -7,6 +7,14 @@ final class KeyboardGuard {
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
+    /// False on the parent start screen, where the tap only confirms that
+    /// macOS really delivers key presses to it; true during kid mode.
+    var isBlocking = false
+
+    /// Whether the tap has received a real key press since it was installed.
+    /// Which key it was is never looked at or kept.
+    private(set) var hasSeenKeyPress = false
+
     // Quartz uses event type 14 for NX_SYSDEFINED media/hardware keys, but
     // CGEventType does not expose a named Swift case for it.
     private static let systemDefinedEventType = CGEventType(rawValue: 14)!
@@ -16,6 +24,8 @@ final class KeyboardGuard {
         103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
     ]
 
+    private static let arrowKeyCodes: Set<Int64> = [123, 124, 125, 126]
+
     private static let shortcutModifiers: CGEventFlags = [
         .maskCommand,
         .maskControl,
@@ -23,21 +33,42 @@ final class KeyboardGuard {
         .maskSecondaryFn,
     ]
 
+    /// Since macOS 27.3 a parent can allow access to chosen apps only, and
+    /// AXIsProcessTrusted() is true even then. The guard needs access to
+    /// everything, so ask for that explicitly where the option exists.
     static var isTrusted: Bool {
-        AXIsProcessTrusted()
+        guard let allApplications = allApplicationsOption else {
+            return AXIsProcessTrusted()
+        }
+        return AXIsProcessTrustedWithOptions(allApplications as CFDictionary)
     }
 
-    /// Ask macOS to show Terminalita in Privacy & Security > Accessibility.
+    /// Ask macOS to show Terminalita in Privacy & Security.
     @discardableResult
     static func requestPermission() -> Bool {
-        let options = [
-            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true,
-        ] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
+        var options: [String: Any] = allApplicationsOption ?? [:]
+        options[kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String] = true
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 
-    /// Installs the active session event tap. Kid mode must not start if this
-    /// returns false, because system shortcuts would remain reachable.
+    /// These public constants are new in the macOS 27.3 SDK. Looking them up
+    /// at run time keeps the app buildable with older versions of Xcode.
+    private static let allApplicationsOption: [String: Any]? = {
+        func constant(_ name: String) -> String? {
+            let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+            guard let symbol = dlsym(defaultHandle, name) else { return nil }
+            return symbol.load(as: CFString.self) as String
+        }
+        guard let key = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let value = constant("kAXTrustedCheckTargetAllApplications")
+        else { return nil }
+        return [key: value]
+    }()
+
+    static var needsAllApplicationsAccess: Bool { allApplicationsOption != nil }
+
+    /// Installs the active session event tap. If this returns
+    /// false, system shortcuts remain reachable and only Basic Mode is possible.
     func start() -> Bool {
         guard eventTap == nil, Self.isTrusted else { return eventTap != nil }
 
@@ -97,18 +128,37 @@ final class KeyboardGuard {
             return Unmanaged.passUnretained(event)
         }
 
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-        if Self.shouldBlock(type: type, keyCode: keyCode, flags: event.flags) {
+        if type == .keyDown { hasSeenKeyPress = true }
+        guard isBlocking else { return Unmanaged.passUnretained(event) }
+
+        let isKey = type == .keyDown || type == .keyUp
+        if Self.shouldBlock(
+            type: type,
+            keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+            flags: event.flags,
+            character: isKey ? Self.character(of: event) : ""
+        ) {
             return nil
         }
         return Unmanaged.passUnretained(event)
+    }
+
+    /// What the key types in the current keyboard layout.
+    private static func character(of event: CGEvent) -> String {
+        var length = 0
+        var buffer = [UniChar](repeating: 0, count: 4)
+        event.keyboardGetUnicodeString(
+            maxStringLength: buffer.count, actualStringLength: &length, unicodeString: &buffer
+        )
+        return String(utf16CodeUnits: buffer, count: min(length, buffer.count))
     }
 
     /// Pure decision logic kept separate from the event tap for verification.
     static func shouldBlock(
         type: CGEventType,
         keyCode: Int64,
-        flags: CGEventFlags
+        flags: CGEventFlags,
+        character: String
     ) -> Bool {
         // Modifier-only repetitions trigger Sticky Keys and Mouse Keys.
         if type == .flagsChanged || type == systemDefinedEventType {
@@ -122,14 +172,19 @@ final class KeyboardGuard {
             return true
         }
 
-        let modifiers = flags.intersection(shortcutModifiers)
+        var modifiers = flags.intersection(shortcutModifiers)
+        // macOS sets the Fn flag on every arrow key press, held or not.
+        if arrowKeyCodes.contains(keyCode) {
+            modifiers.remove(.maskSecondaryFn)
+        }
         if modifiers.isEmpty {
             return false
         }
 
         // The only modifier shortcut needed in kid mode is the parents'
-        // language preferences command (Command-comma, virtual key 43).
-        return !(keyCode == 43 && modifiers == .maskCommand)
+        // language preferences command. Match the comma itself: its key moves
+        // between keyboard layouts (AZERTY, for example).
+        return !(character == "," && modifiers == .maskCommand)
     }
 }
 

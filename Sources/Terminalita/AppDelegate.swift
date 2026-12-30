@@ -39,71 +39,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if KeyboardGuard.isTrusted {
-            if !startProtectedKiosk() {
-                showPermissionSetup(guardFailed: true)
-            }
-        } else {
-            showPermissionSetup()
-        }
+        let controller = PermissionSetupWindowController()
+        controller.onCheckPermission = { [weak self] in self?.refreshSetup() }
+        controller.onStart = { [weak self] in self?.startIfProtected() }
+        controller.onStartBasic = { [weak self] in self?.startBasic() }
+        permissionWindow = controller
+
+        refreshSetup()
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func showPermissionSetup(guardFailed: Bool = false) {
-        if permissionWindow == nil {
-            let controller = PermissionSetupWindowController()
-            controller.onCheckPermission = { [weak self] in
-                self?.checkPermissionAndStart()
-            }
-            permissionWindow = controller
-        }
-
-        if guardFailed {
-            permissionWindow?.showGuardFailure()
-        } else {
+    /// Shows the parent either the permission steps or the start screen.
+    private func refreshSetup() {
+        guard !kioskActive else { return }
+        guard KeyboardGuard.isTrusted else {
+            disarmGuard()
             permissionWindow?.showPermissionMissing()
+            waitForPermission()
+            return
         }
-        permissionWindow?.showWindow(nil)
-        permissionWindow?.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
 
         permissionTimer?.invalidate()
+        permissionTimer = nil
+
+        if NSApp.isActive && keyboardGuard == nil {
+            let guardInstance = KeyboardGuard()
+            guard guardInstance.start() else {
+                permissionWindow?.showGuardFailure()
+                return
+            }
+            keyboardGuard = guardInstance
+        }
+        permissionWindow?.showReady()
+    }
+
+    private func waitForPermission() {
+        guard permissionTimer == nil else { return }
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             guard KeyboardGuard.isTrusted else { return }
-            self?.checkPermissionAndStart()
+            self?.refreshSetup()
+            NSApp.activate(ignoringOtherApps: true)
         }
         permissionTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func checkPermissionAndStart() {
-        guard !kioskActive else { return }
-        guard KeyboardGuard.isTrusted else {
-            permissionWindow?.showPermissionMissing()
-            return
-        }
-        if !startProtectedKiosk() {
-            permissionWindow?.showGuardFailure()
-        }
+    private func disarmGuard() {
+        keyboardGuard?.stop()
+        keyboardGuard = nil
     }
 
-    /// Installs the low-level filter before creating any kiosk windows. If
-    /// installation fails, the app remains in parent setup mode.
-    @discardableResult
-    private func startProtectedKiosk() -> Bool {
-        let guardInstance = KeyboardGuard()
-        guard guardInstance.start() else { return false }
-        keyboardGuard = guardInstance
-        kioskActive = true
+    /// Protected kid mode starts only once the guard has received a real key press.
+    /// Permission alone is no proof: macOS can report it as granted and
+    /// still deliver no keys to the guard.
+    private func startIfProtected() {
+        guard !kioskActive else { return }
+        guard let keyboardGuard, keyboardGuard.hasSeenKeyPress else {
+            if NSApp.currentEvent?.type == .keyDown {
+                permissionWindow?.showGuardFailure()
+            } else {
+                permissionWindow?.askForKeyPress()
+            }
+            return
+        }
 
+        keyboardGuard.isBlocking = true
+        beginKioskSession()
+    }
+
+    /// Kid mode without the keyboard guard, when the parent chooses not to
+    /// give the permission. The kiosk options below still apply, but some
+    /// system shortcuts can get through.
+    private func startBasic() {
+        guard !kioskActive else { return }
+        disarmGuard()
+        beginKioskSession()
+    }
+
+    private func beginKioskSession() {
+        kioskActive = true
         permissionTimer?.invalidate()
         permissionTimer = nil
         permissionWindow?.close()
         permissionWindow = nil
-        beginKioskSession()
-        return true
-    }
 
-    private func beginKioskSession() {
         NSApp.presentationOptions = kioskOptions
 
         // Keep the display awake during play. The hardware power button is
@@ -176,9 +197,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // If something manages to steal focus, grab it back so stray keypresses
     // keep landing in the fake terminal.
     func applicationDidResignActive(_ notification: Notification) {
-        if kioskActive && !exitApproved {
-            NSApp.activate(ignoringOtherApps: true)
+        if kioskActive {
+            if !exitApproved { NSApp.activate(ignoringOtherApps: true) }
+        } else {
+            // The parent may be on the way to System Settings. Turning the
+            // permission off while an event tap is installed can freeze input.
+            disarmGuard()
         }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        refreshSetup()
     }
 
     @objc private func reassertKiosk() {

@@ -6,12 +6,14 @@ cd "$(dirname "$0")/.."
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
+# Every app source except main.swift, which would launch the real app.
+SOURCES=()
+for file in Sources/Terminalita/*.swift; do
+    [ "$(basename "$file")" = main.swift ] || SOURCES+=("$file")
+done
+
 swiftc -O -D SCREENSHOT_TOOL \
-    Sources/Terminalita/TerminalView.swift \
-    Sources/Terminalita/AppDelegate.swift \
-    Sources/Terminalita/FakeCode.swift \
-    Sources/Terminalita/WordBank.swift \
-    Sources/Terminalita/Languages.swift \
+    "${SOURCES[@]}" \
     Scripts/make-screenshot.swift \
     -o "$TMP/make-screenshot"
 

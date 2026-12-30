@@ -1,6 +1,6 @@
 name: CI
 
-# Verifies the app builds from source on every push and pull request.
+# Verifies the app builds and its tests pass on every push and pull request.
 on:
   push:
     branches: [main]
@@ -8,9 +8,15 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
       - name: Build
         run: swift build -c release
+
+      - name: Test
+        run: swift test
+
+      - name: Check the screenshot tool still compiles
+        run: ./Scripts/make-screenshot.sh

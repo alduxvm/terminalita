@@ -8,6 +8,10 @@ let package = Package(
         .executableTarget(
             name: "Terminalita",
             path: "Sources/Terminalita"
-        )
+        ),
+        .testTarget(
+            name: "TerminalitaTests",
+            dependencies: ["Terminalita"]
+        ),
     ]
 )
